@@ -654,7 +654,7 @@ struct MicroscopeObserverView: View {
                     .frame(width: s, height: s)
                     .allowsHitTesting(false)
             )
-            // 圆窗内顶部: 比例尺(标尺线固定 40pt, 实际长度 = 40 / ruler μm; 未标定显示 "--")
+            // 圆窗内顶部: 定长比例尺(如 100μm/1mm, 宽度 = 定长 × ruler × viewScale; 未标定显示 "--")
             .overlay(alignment: .top) {
                 VStack(spacing: 2) {
                     Text(scaleRulerText)
@@ -840,17 +840,30 @@ struct MicroscopeObserverView: View {
         )
     }
 
-    /// 比例尺读数: 标尺线 40pt ÷ 标定值(px/μm) = 实际长度(μm)
-    /// 比例尺: 标尺线代表视口源图固定 200 像素, 读数 = 200 ÷ ruler(px/μm) = 实际长度
+    /// 比例尺: 定长标尺 — 画一条代表整微米长度(如 100μm / 1mm)的标尺线
+    /// 换算: 源图像素 = 定长(μm) × ruler(px/μm), 屏幕pt = 像素 × viewScale(0.5)
     /// (ruler 由标定两点测距得出: 图像像素 / 微米)
-    private let scaleBarPixels: CGFloat = 200
+    /// 候选物理长度从大到小, 取第一个换算后不超过最大显示宽度的, 未标定回退固定 200px
+    private let scaleBarCandidates: [CGFloat] = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1]
+    /// 标尺线最大源图像素宽(240 × viewScale = 屏幕最大 120pt)
+    private let scaleBarMaxPixels: CGFloat = 240
+    private let scaleBarDefaultPixels: CGFloat = 200
+
+    /// 定长标尺: 返回(源图像素宽, 读数文本); 未标定返回 nil
+    private var scaleBar: (pixels: CGFloat, text: String)? {
+        guard let ruler = scaleRuler, ruler > 0 else { return nil }
+        let targetUm = scaleBarCandidates.first { $0 * ruler <= scaleBarMaxPixels } ?? scaleBarCandidates.last!
+        let text = targetUm >= 1000 ? "\(Int(targetUm / 1000))mm" : "\(Int(targetUm))μm"
+        return (targetUm * ruler, text)
+    }
 
     private var scaleRulerText: String {
-        guard let ruler = scaleRuler, ruler > 0 else { return "--" }
-        let um = scaleBarPixels / ruler
-        if um >= 1000 { return String(format: "%.2fmm", um / 1000) }
-        if um >= 10 { return String(format: "%.0fμm", um) }
-        return String(format: "%.1fμm", um)
+        scaleBar?.text ?? "--"
+    }
+
+    /// 标尺线源图像素宽: 已标定 = 定长 × ruler, 未标定 = 默认 200
+    private var scaleBarPixels: CGFloat {
+        scaleBar?.pixels ?? scaleBarDefaultPixels
     }
 
     /// 调焦刻度: focus ∈ [-1,1] ↔ 0..40(全程 40 个细分刻度)
