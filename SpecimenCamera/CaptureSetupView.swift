@@ -45,9 +45,10 @@ struct CaptureSetupView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+        // 注意: 本页已被 push 进 ContentView 的 NavigationStack,
+        // 不再内嵌 NavigationStack(嵌套会导致拍摄页返回时退到根页面)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
                     // 1. Specimen + Ratio in one card
                     sectionCard(icon: "scope", title: "标本信息") {
                         specimenRatioRow
@@ -171,7 +172,6 @@ struct CaptureSetupView: View {
             .onTapGesture {
                 isFocused = false
             }
-        }
     }
 
     // MARK: - Computed
