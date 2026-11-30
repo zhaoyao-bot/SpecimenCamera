@@ -664,7 +664,7 @@ struct MicroscopeObserverView: View {
                         .resizable()
                         .renderingMode(.template)
                         .foregroundColor(.white)
-                        .frame(width: 40, height: 6)
+                        .frame(width: scaleBarPixels * viewScale, height: 6)
                 }
                 .padding(.top, 10)
                 .allowsHitTesting(false)
@@ -841,11 +841,16 @@ struct MicroscopeObserverView: View {
     }
 
     /// 比例尺读数: 标尺线 40pt ÷ 标定值(px/μm) = 实际长度(μm)
+    /// 比例尺: 标尺线代表视口源图固定 200 像素, 读数 = 200 ÷ ruler(px/μm) = 实际长度
+    /// (ruler 由标定两点测距得出: 图像像素 / 微米)
+    private let scaleBarPixels: CGFloat = 200
+
     private var scaleRulerText: String {
         guard let ruler = scaleRuler, ruler > 0 else { return "--" }
-        let um = 40 / ruler
-        return um >= 100 ? String(format: "%.0fμm", um)
-            : (um >= 10 ? String(format: "%.0fμm", um) : String(format: "%.1fμm", um))
+        let um = scaleBarPixels / ruler
+        if um >= 1000 { return String(format: "%.2fmm", um / 1000) }
+        if um >= 10 { return String(format: "%.0fμm", um) }
+        return String(format: "%.1fμm", um)
     }
 
     /// 调焦刻度: focus ∈ [-1,1] ↔ 0..40(全程 40 个细分刻度)

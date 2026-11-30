@@ -108,11 +108,35 @@ class APIService: ObservableObject {
     // MARK: - Specimens
 
     func fetchSpecimens() async throws -> [Specimen] {
-        try await request("/manager/specimens/list")
+        // 后端默认 limit=100 → 分页拉全, 避免标本列表被截断
+        var all: [Specimen] = []
+        let pageSize = 500
+        var skip = 0
+        while true {
+            let page: [Specimen] = try await request("/manager/specimens/list",
+                                                     queryParams: ["skip": "\(skip)", "limit": "\(pageSize)"])
+            all.append(contentsOf: page)
+            if page.count < pageSize { break }
+            skip += pageSize
+        }
+        return all
     }
 
     func fetchSpecimensWithMagnifications() async throws -> SpecimensListResponse {
-        try await request("/manager/specimens/list-with-magnifications")
+        // 后端默认 limit=100 → 分页拉全(以返回的 total 为准)
+        var all: [SpecimenWithRatios] = []
+        let pageSize = 500
+        var skip = 0
+        while true {
+            let page: SpecimensListResponse = try await request("/manager/specimens/list-with-magnifications",
+                                                                queryParams: ["skip": "\(skip)", "limit": "\(pageSize)"])
+            let items = page.specimens ?? []
+            all.append(contentsOf: items)
+            let total = page.total ?? all.count
+            if items.count < pageSize || all.count >= total { break }
+            skip += pageSize
+        }
+        return SpecimensListResponse(specimens: all, total: all.count)
     }
 
     // MARK: - Ratios
