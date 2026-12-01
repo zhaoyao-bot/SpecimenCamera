@@ -76,7 +76,7 @@ struct CalibrationSetupView: View {
             }
             .navigationDestination(isPresented: $navigateToCalibration) {
                 if let rIdx = selectedRatioIndex {
-                    CalibrationCameraView(ratioId: ratios[rIdx].id, ratioName: ratios[rIdx].ratio)
+                    CalibrationCameraView(ratioId: ratios[rIdx].id, ratioName: ratios[rIdx].displayName)
                 }
             }
         }
@@ -115,7 +115,7 @@ struct CalibrationSetupView: View {
                 if !ratios.isEmpty { showRatioPicker = true }
             } label: {
                 HStack {
-                    Text(ratios.isEmpty ? "暂无数据" : (selectedRatioIndex != nil ? "\(ratios[selectedRatioIndex!].ratio)x" : "请选择"))
+                    Text(ratios.isEmpty ? "暂无数据" : (selectedRatioIndex != nil ? ratios[selectedRatioIndex!].displayName : "请选择"))
                         .font(.system(size: 15))
                         .foregroundColor(ratios.isEmpty ? WarmTheme.textSecondary.opacity(0.5) : (selectedRatioIndex != nil ? WarmTheme.textPrimary : WarmTheme.textSecondary.opacity(0.5)))
                     Spacer()
@@ -132,7 +132,7 @@ struct CalibrationSetupView: View {
             }
             .confirmationDialog("选择放大倍数", isPresented: $showRatioPicker, titleVisibility: .visible) {
                 ForEach(Array(ratios.enumerated()), id: \.offset) { idx, ratio in
-                    Button("\(ratio.ratio)x") { selectedRatioIndex = idx }
+                    Button(ratio.displayName) { selectedRatioIndex = idx }
                 }
             }
 
@@ -258,7 +258,7 @@ struct CalibrationCameraView: View {
                 }
                 Spacer()
                 VStack(spacing: 3) {
-                    Text("标定 · \(ratioName)x")
+                    Text("标定 · \(ratioName)")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                     Text("拍摄标尺参考照片")
@@ -379,7 +379,7 @@ struct CalibrationCameraView: View {
             .clipShape(Capsule())
 
             // Ratio label
-            Text("\(ratioName)x")
+            Text(ratioName)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundColor(.white)
                 .padding(.horizontal, 10)

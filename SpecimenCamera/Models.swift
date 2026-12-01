@@ -62,13 +62,21 @@ struct SpecimenCollector: Codable, Identifiable {
 
 struct SpecimenRatio: Codable, Identifiable {
     let id: Int
+    /// 展示读数(如 "40倍"): 同一 ratio 值在不同配置下可对应不同 name 和 ruler
+    let name: String?
     let ratio: String
     let ruler: Double?
     let status: Int?
     let updateTime: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, ratio, ruler, status, updateTime
+        case id, name, ratio, ruler, status, updateTime
+    }
+
+    /// 选择列表展示格式: "name:40,ratio:40"; name 缺失时回退 "ratio:40"
+    var displayName: String {
+        guard let name, !name.isEmpty else { return "ratio:\(ratio)" }
+        return "name:\(name),ratio:\(ratio)"
     }
 }
 
@@ -128,10 +136,9 @@ struct SpecimenTile: Codable, Identifiable {
 
 /// 瓦片产品记录, 显微镜模拟器的数据源。
 /// 后台字段命名存在多种可能, 这里做多 key 宽容解码, 后台字段调整后 App 仍可工作。
+/// 2026-12 重构: 表已移除 specimen_id / ratio_id 冗余字段, 仅通过 stack_id 关联堆叠记录。
 struct SpecimenTileProduct: Decodable, Identifiable {
     let id: Int
-    let specimenId: Int
-    let ratioId: Int
     let stackId: Int
     let locMid: String?
     let locTop: String?
@@ -161,8 +168,6 @@ struct SpecimenTileProduct: Decodable, Identifiable {
         }
 
         id = int(["id", "tile_product_id"]) ?? 0
-        specimenId = int(["specimen_id", "specimenId"]) ?? 0
-        ratioId = int(["ratio_id", "ratioId"]) ?? 0
         stackId = int(["stack_id", "stackId"]) ?? 0
         locMid = str(["loc_mid", "locMid", "mid", "url", "image_url"])
         locTop = str(["loc_top", "locTop", "top"])

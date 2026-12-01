@@ -141,18 +141,15 @@ class APIService: ObservableObject {
 
     // MARK: - Ratios
 
-    func fetchRatios(specimenId: Int) async throws -> [SpecimenRatio] {
-        try await request("/manager/specimen-ratios/list",
-                          queryParams: ["specimen_id": "\(specimenId)"])
-    }
-
-    /// Fetch all specimen ratios (no specimen filter — for calibration)
+    /// 全量放大倍数列表 (api.md 2.3): 标定页与拍摄页共用
+    /// 注意: 本接口只支持 skip/limit, 不支持按标本过滤
     func fetchAllRatios() async throws -> [SpecimenRatio] {
         try await request("/manager/specimen-ratios/list")
     }
 
-    func fetchRatiosByTiles(specimenId: Int) async throws -> [SpecimenRatio] {
-        try await request("/manager/specimen-tiles/ratio",
+    /// 显微镜模拟器: 可用倍数以堆叠表为准 (api.md 4.3.1, 已拼接/编辑过的倍数)
+    func fetchRatiosByStacks(specimenId: Int) async throws -> [SpecimenRatio] {
+        try await request("/manager/specimen-tile-stacked/ratio",
                           queryParams: ["specimen_id": "\(specimenId)"])
     }
 
@@ -387,14 +384,11 @@ class APIService: ObservableObject {
         }
     }
 
-    func fetchTileProducts(specimenId: Int, ratioId: Int, stackId: Int) async throws -> [SpecimenTileProduct] {
+    /// 2026-12 重构后产品表仅按 stack_id 关联, 文档推荐直接按 stack_id 过滤
+    func fetchTileProducts(stackId: Int) async throws -> [SpecimenTileProduct] {
         let env: TileProductsEnvelope = try await request(
             "/manager/specimen-tile-products/list",
-            queryParams: [
-                "specimen_id": "\(specimenId)",
-                "ratio_id": "\(ratioId)",
-                "stack_id": "\(stackId)"
-            ]
+            queryParams: ["stack_id": "\(stackId)"]
         )
         return env.products
     }

@@ -206,7 +206,7 @@ struct CaptureSetupView: View {
             specimenId: specimen.id,
             specimenName: specimen.name,
             ratioId: ratio.id,
-            ratioName: ratio.ratio,
+            ratioName: ratio.displayName,
             stackId: stack.id,
             stackName: stack.stackName ?? "Stack-\(stack.id)",
             light: lightIntensity,
@@ -247,12 +247,13 @@ struct CaptureSetupView: View {
     }
 
     private func loadRatios() async {
-        guard let specimenId = currentSpecimenId else { return }
+        guard currentSpecimenId != nil else { return }
         isLoadingRatios = true
         selectedRatioIndex = nil
         selectedStackIndex = nil
         stacks = []
-        ratios = (try? await api.fetchRatios(specimenId: specimenId)) ?? []
+        // 拍摄页列出全量可用倍数(不限于该标本已拍摄的)
+        ratios = (try? await api.fetchAllRatios()) ?? []
         isLoadingRatios = false
     }
 
@@ -339,7 +340,7 @@ struct CaptureSetupView: View {
                                 if !ratios.isEmpty { showRatioPicker = true }
                             } label: {
                                 HStack {
-                                    Text(ratios.isEmpty ? "暂无放大倍数" : (selectedRatioIndex != nil ? "\(ratios[selectedRatioIndex!].ratio)x" : "请选择"))
+                                    Text(ratios.isEmpty ? "暂无放大倍数" : (selectedRatioIndex != nil ? ratios[selectedRatioIndex!].displayName : "请选择"))
                                         .font(.system(size: 15))
                                         .foregroundColor(ratios.isEmpty ? WarmTheme.textSecondary.opacity(0.5) : (selectedRatioIndex != nil ? WarmTheme.textPrimary : WarmTheme.textSecondary.opacity(0.5)))
                                     Spacer()
@@ -357,7 +358,7 @@ struct CaptureSetupView: View {
                             .frame(maxWidth: .infinity)
                             .confirmationDialog("选择放大倍数", isPresented: $showRatioPicker, titleVisibility: .visible) {
                                 ForEach(Array(ratios.enumerated()), id: \.offset) { idx, ratio in
-                                    Button("\(ratio.ratio)x") { selectedRatioIndex = idx }
+                                    Button(ratio.displayName) { selectedRatioIndex = idx }
                                 }
                             }
                         }

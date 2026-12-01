@@ -87,7 +87,7 @@
 
 > **字段说明 (2026-12 更新)**: `SpecimenRatio` 现包含 `name`（展示读数，如 `40倍`）字段。
 > 约定每个放大倍数必有 `name`；同一 `ratio` 值在不同部署环境可配置不同 `name`，
-> 前端选择列表以 `name (ratio)` 展示。第三方信息与统计接口的 `ratio_name` 均优先返回 `name`。
+> 前端选择列表以 `name:xx,ratio:xx` 格式展示。第三方信息与统计接口的 `ratio_name` 均优先返回 `name`。
 
 ### 2.1 创建放大倍数
 
@@ -202,6 +202,8 @@
 
 - **GET** `/manager/specimen-tiles/ratio`
 - **查询参数**: `specimen_id` (int)
+- **说明**: 来源 `specimen_tiles`（拍摄时选择过的倍数）。**已不作为前端页面下拉数据源**，
+  标本库管理 / 素材管理统一改用 4.3.1 的 stack 表接口，本接口仅保留兼容。
 - **响应**: `List[SpecimenRatio]`
 
 ### 3.8 获取瓦片图片（代理 OSS）
@@ -271,6 +273,15 @@
   | skip | int | 否 | 偏移量 (默认 0) |
   | limit | int | 否 | 每页数量 (默认 100) |
 - **响应**: `List[SpecimenTileStacked]`
+
+### 4.3.1 获取标本已处理的放大倍数
+
+- **GET** `/manager/specimen-tile-stacked/ratio`
+- **查询参数**: `specimen_id` (int, 必填)
+- **说明**: 返回该标本在 `specimen_tile_stacked` 中出现过的放大倍数（即已拼接/编辑过的）。
+  前端标本库管理与素材管理两个页面的放大倍数下拉均以本接口（stack 表）为准；
+  `/manager/specimen-tiles/ratio`（来源 `specimen_tiles`）仅保留兼容，两者结果可能不同。
+- **响应**: `List[SpecimenRatio]`
 
 ### 4.4 创建堆叠记录
 
@@ -396,6 +407,10 @@
 **前缀**: `/manager/specimen-tile-products`  
 **标签**: `specimen-tile-products`
 
+> **字段说明 (2026-12 重构)**: `specimen_tile_product` 表不再冗余存储
+> `specimen_id` / `ratio_id`，仅通过 `stack_id` 关联 `specimen_tile_stacked` 获取。
+> 更新素材包的放大倍数只需修改堆叠记录，无需遍历更新产品表。
+
 ### 5.1 创建瓦片产品
 
 - **POST** `/manager/specimen-tile-products/add`
@@ -414,12 +429,12 @@
 - **查询参数**:
   | 参数 | 类型 | 必填 | 默认值 | 说明 |
   |------|------|------|--------|------|
-  | specimen_id | int | 是 | - | 标本 ID |
-  | ratio_id | int | 是 | - | 放大倍数 ID |
-  | stack_id | int | 否 | None | 堆叠 ID |
+  | stack_id | int | 否 | None | 堆叠 ID（传了则直接按 stack_id 过滤，优先推荐） |
+  | specimen_id | int | 否 | None | 标本 ID（未传 stack_id 时通过堆叠记录间接过滤） |
+  | ratio_id | int | 否 | None | 放大倍数 ID（未传 stack_id 时通过堆叠记录间接过滤） |
   | skip | int | 否 | 0 | 偏移量 |
   | limit | int | 否 | 1000 | 每页数量 |
-- **响应**: `List[SpecimenTileProduct]`
+- **响应**: `List[SpecimenTileProduct]`（不含 `specimen_id` / `ratio_id` 字段）
 
 ### 5.4 更新瓦片产品
 
@@ -647,8 +662,12 @@
     "encrypted_data": "..."  // enc=True 时使用
   }
   ```
-- **说明**: 根据第三方 ID、放大倍数、堆叠 ID 查询标本信息，返回瓦片产品和标记数据；
-  `ratio_name` 优先取 `specimen_ratios.name`，未配置时回退 `ratio` 值
+- **说明**: 以 `stack_id` 为主线查询（2026-12 更新）：
+  - 标本信息取自 `specimen_tile_stacked.specimen_id`；
+  - `ratio_id` 取自 `specimen_tile_stacked.ratio_id`，再按 id 精确获取
+    `specimen_ratio`（不再按 `ratio` 字符串值匹配，避免同名倍数取到多条）；
+  - `third_id` / `ratio` 请求参数仅作兼容保留，不再参与查询；
+  - 瓦片产品按 `stack_id` 关联获取；`ratio_name` 优先取 `name`，回退 `ratio`。
 - **响应 (enc=False)**:
   ```json
   {

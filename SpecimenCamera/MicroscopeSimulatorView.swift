@@ -39,7 +39,12 @@ struct MicroscopeSetupView: View {
     }
     private var ratioLabel: String? {
         guard let i = selectedRatioIndex, ratios.indices.contains(i) else { return nil }
-        return "\(ratios[i].ratio)x"
+        return ratios[i].displayName
+    }
+    /// 原始 ratio 值(如 "40"): 供观察页物镜映射解析倍率, 不受展示格式影响
+    private var ratioRaw: String? {
+        guard let i = selectedRatioIndex, ratios.indices.contains(i) else { return nil }
+        return ratios[i].ratio
     }
     /// 当前倍率的标定值(px/μm, specimen_ratios.ruler)
     private var rulerValue: Double? {
@@ -131,6 +136,7 @@ struct MicroscopeSetupView: View {
                     MicroscopeObserverView(
                         specimenId: sid, ratioId: rid, stackId: stkId,
                         ratioText: ratioLabel,
+                        ratioRaw: ratioRaw,
                         lightLevel: selectedStackIndex.flatMap { stacks.indices.contains($0) ? stacks[$0].light : nil },
                         scaleRuler: rulerValue
                     )
@@ -278,7 +284,7 @@ struct MicroscopeSetupView: View {
         isLoadingRatios = true
         defer { isLoadingRatios = false }
         do {
-            ratios = try await api.fetchRatios(specimenId: sid)
+            ratios = try await api.fetchRatiosByStacks(specimenId: sid)
         } catch {
             showToast("加载倍数失败: \(error.localizedDescription)")
         }
@@ -320,8 +326,10 @@ struct MicroscopeObserverView: View {
     let specimenId: Int
     let ratioId: Int
     let stackId: Int
-    /// 当前堆叠的放大倍率文本(如 "10x"), 用于物镜按钮选中态
+    /// 当前堆叠的放大倍率展示文本(如 "40倍(40)"), 用于物镜按钮选中态和信息条
     var ratioText: String? = nil
+    /// 原始 ratio 值(如 "40"): 物镜映射按它解析倍率, 避免展示格式中的额外数字干扰
+    var ratioRaw: String? = nil
     /// 当前堆叠的光源亮度(1~10 级, 来自 stack.light)
     var lightLevel: Double? = nil
     /// 标定值(px/μm, 来自 specimen_ratios.ruler), 换算比例尺读数
@@ -659,11 +667,11 @@ struct MicroscopeObserverView: View {
                 VStack(spacing: 2) {
                     Text(scaleRulerText)
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundColor(.white)
+                        .foregroundColor(.black)
                     Image("ic_ruler")
                         .resizable()
                         .renderingMode(.template)
-                        .foregroundColor(.white)
+                        .foregroundColor(.red)
                         .frame(width: scaleBarPixels * viewScale, height: 6)
                 }
                 .padding(.top, 10)
@@ -704,9 +712,10 @@ struct MicroscopeObserverView: View {
     /// 物镜映射: 目镜 10x, 物镜倍率 = 放大率 / 10
     /// (如放大率 40x → 物镜 4X, 100x → 10X, 400x → 40X, 1000x → 100X)
     private var currentLensIndex: Int? {
-        guard let t = ratioText else { return nil }
-        let digits = t.filter { "0123456789".contains($0) }
-        guard let mag = Int(digits), mag % 10 == 0 else { return nil }
+        // 优先按原始 ratio 值解析; 兜底从展示文本取第一段数字(如 "40倍(40)" → 40)
+        guard let t = ratioRaw ?? ratioText else { return nil }
+        guard let m = t.range(of: "\\d+", options: .regularExpression),
+              let mag = Int(t[m]), mag % 10 == 0 else { return nil }
         let objective = mag / 10
         return objectiveLenses.first { $0.title == "\(objective)X" }?.id
     }
@@ -1217,9 +1226,7 @@ struct MicroscopeObserverView: View {
     private func load() async {
         progressText = "正在获取瓦片产品..."
         do {
-            let products = try await api.fetchTileProducts(
-                specimenId: specimenId, ratioId: ratioId, stackId: stackId
-            )
+            let products = try await api.fetchTileProducts(stackId: stackId)
 
             // 只保留有 loc_mid 图的记录; 同坐标多条时保留最后一条
             var byCoord: [String: SpecimenTileProduct] = [:]
@@ -1327,7 +1334,7 @@ struct RatioPickerSheet: View {
                         dismiss()
                     } label: {
                         HStack {
-                            Text("\(ratio.ratio)x")
+                            Text(ratio.displayName)
                                 .font(.system(size: 15))
                                 .foregroundColor(WarmTheme.textPrimary)
                             Spacer()
