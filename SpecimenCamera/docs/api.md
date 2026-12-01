@@ -1,6 +1,6 @@
 # Specimen Manager API 接口文档
 
-> 基于代码自动生成，最后更新: 2026-06-10
+> 基于代码自动生成，最后更新: 2026-12-01
 
 ## 目录
 
@@ -45,6 +45,7 @@
   | skip | int | 0 | 偏移量 |
   | limit | int | 100 | 每页数量 |
 - **响应**: `List[Specimen]`
+- **说明**: 纯 specimens 表查询（不关联已拍倍数），按 **id 倒序** 返回
 
 ### 1.4 获取标本列表（含放大倍数）
 
@@ -84,10 +85,22 @@
 **前缀**: `/manager/specimen-ratios`  
 **标签**: `specimen_ratios`
 
+> **字段说明 (2026-12 更新)**: `SpecimenRatio` 现包含 `name`（展示读数，如 `40倍`）字段。
+> 约定每个放大倍数必有 `name`；同一 `ratio` 值在不同部署环境可配置不同 `name`，
+> 前端选择列表以 `name (ratio)` 展示。第三方信息与统计接口的 `ratio_name` 均优先返回 `name`。
+
 ### 2.1 创建放大倍数
 
 - **POST** `/manager/specimen-ratios/add`
 - **请求体**: `SpecimenRatioCreate`
+  ```json
+  {
+    "name": "40倍",        // 必填，展示读数
+    "ratio": "40",         // 必填，放大倍数原始值
+    "ruler": 0.46,         // 可选，标尺 pixel/µm
+    "status": 1            // 可选，1=启用 0=禁用
+  }
+  ```
 - **响应**: `SpecimenRatio`
 
 ### 2.2 根据 ID 获取放大倍数
@@ -110,7 +123,7 @@
 
 - **PUT** `/manager/specimen-ratios/{ratio_id}`
 - **路径参数**: `ratio_id` (int)
-- **请求体**: `SpecimenRatioUpdate`
+- **请求体**: `SpecimenRatioUpdate`（`name` / `ratio` / `ruler` / `status` 均可选，传了才更新）
 - **响应**: `SpecimenRatio`
 
 ### 2.5 删除放大倍数（逻辑删除）
@@ -338,6 +351,44 @@
 - **说明**: 根据坐标将所有瓦片合成一张大图返回 PNG
 - **响应**: PNG 图片 (image/png)
 
+### 4.11 一键拼接并切图 (stitch-to-mid)
+
+- **POST** `/manager/specimen-tile-stacked/stitch-to-mid`
+- **Content-Type**: `multipart/form-data`
+- **表单参数**:
+  | 参数 | 类型 | 必填 | 说明 |
+  |------|------|------|------|
+  | stack_id | int | 是 | 堆叠 ID |
+- **说明**: 后台异步执行：下载 stack 内所有 tile 原图（约定 seq 最大者为空屏图，
+  不参与拼接），配准 + 原分辨率融合 + 平场校正 + 统一背景（含四周留白）后写入
+  `loc_mid`，再切 512x512 图存入 specimen_tile_product。
+  **最少 2 张 tile（1 张标本图 + 1 张空屏图）**，单张标本图模式同样支持。
+- **错误**: 404 堆叠不存在；400 tile 数量 < 2
+- **响应**:
+  ```json
+  {
+    "message": "已提交拼接任务（8 张 tile），完成后自动写入 loc_mid 并切图",
+    "status": "running",
+    "tile_count": 8
+  }
+  ```
+
+### 4.12 查询拼接/切图任务状态 (stitch-status)
+
+- **GET** `/manager/specimen-tile-stacked/stitch-status`
+- **查询参数**: `stack_id` (int, 必填)
+- **说明**: 进程内任务状态，服务重启后清空
+- **响应**:
+  ```json
+  {
+    "stack_id": 1,
+    "status": "running",   // idle / running / splitting / done / failed
+    "kind": "stitch",      // stitch=拼接+切图, split=仅切图
+    "message": "正在拼接（下载 + 配准 + 原分辨率融合 + 平场背景）",
+    "updated_at": "2026-12-01 12:00:00"
+  }
+  ```
+
 ---
 
 ## 5. 瓦片产品管理 (Specimen Tile Products)
@@ -505,7 +556,8 @@
   | user_name | str | None | 按采集员过滤 |
   | start_date | str | None | 起始日期 (YYYY-MM-DD 或 YYYYMMDD) |
   | end_date | str | None | 结束日期 (YYYY-MM-DD 或 YYYYMMDD) |
-- **说明**: 按 specimen_id + ratio_id + stack_id 分组统计瓦片数量，返回关联名称
+- **说明**: 按 specimen_id + ratio_id + stack_id 分组统计瓦片数量，返回关联名称；
+  `ratio_name` 优先取 `specimen_ratios.name`，未配置时回退 `ratio` 值
 - **响应**:
   ```json
   [
@@ -595,7 +647,8 @@
     "encrypted_data": "..."  // enc=True 时使用
   }
   ```
-- **说明**: 根据第三方 ID、放大倍数、堆叠 ID 查询标本信息，返回瓦片产品和标记数据
+- **说明**: 根据第三方 ID、放大倍数、堆叠 ID 查询标本信息，返回瓦片产品和标记数据；
+  `ratio_name` 优先取 `specimen_ratios.name`，未配置时回退 `ratio` 值
 - **响应 (enc=False)**:
   ```json
   {
@@ -687,7 +740,74 @@
 - **流式响应 (SSE)**:
   ```
   data: {"novel_id":1,"title":"...","content":"...","is_pay":false}  // 分段内容
-  data: {"recommend": [...]}                                          // 推荐章节
-  data: {"completed":"true"}                                          // 完成标记
-  data: [DONE]
+data: {"recommend": [...]}                                          // 推荐章节
+data: {"completed":"true"}                                          // 完成标记
+data: [DONE]
+```
+
+### 11.6 小说内容获取（多入口定位）
+
+- **POST** `/api/specimens/story`
+- **查询参数**: `enc` (bool, 默认 True)
+- **请求体**: `StoryRequest`
+  ```json
+  {
+    "novel_id": 1,      // 章节ID (question_novel_chapter.id)，优先级最高
+    "book_id": 2,       // 书籍ID (question_novel_book.id)，返回该书 chapter=1
+    "story_id": 3,      // story ID，需配合 locale 使用
+    "locale": "en",     // 语言，默认 "en"
+    "stream": true,     // 是否流式输出，默认 true
+    "encrypted_data": "..."
+  }
   ```
+- **说明**: 获取小说章节内容；定位优先级 `novel_id > book_id > story_id + locale`。
+  流式/非流式响应格式同 11.5。
+
+### 11.7 小说 SEO 信息批量同步
+
+- **POST** `/api/specimens/seo`
+- **查询参数**: `enc` (bool, 默认 True)
+- **请求体**: `SEORequest`
+  ```json
+  {
+    "since": "2026-11-01",   // 必填，起始更新时间（含），如 2026-11-01 或 2026-11-01 08:00:00
+    "page": 1,               // 页码，从 1 开始
+    "page_size": 100,        // 每页条数，默认 100，最大 500
+    "encrypted_data": "..."
+  }
+  ```
+- **说明**: 按更新时间批量同步小说 SEO 信息（供客户增量拉取）。
+  过滤条件：`question_novel_book.update_time >= since` 且 cover 有值；
+  排序 `update_time` 升序、`id` 升序（分页稳定不重不漏）。
+  客户按 `update_time` 递增翻页，一轮拉完后用最后一条的 `update_time` 作为下次 `since`。
+- **响应**:
+  ```json
+  {
+    "code": 2000,
+    "msg": "ok",
+    "data": {
+      "total": 123,
+      "page": 1,
+      "page_size": 100,
+      "items": [
+        {
+          "story_id": 1,
+          "locale": "en",
+          "book_id": 2,
+          "novel_id": 3,
+          "chapter": 1,
+          "title": "...",
+          "urlslug": "...",
+          "seoname": "...",
+          "seokeywords": "...",
+          "seodescription": "...",
+          "cover": "https://cdn...",
+          "description": "...",
+          "update_time": "2026-11-01T12:00:00"
+        }
+      ]
+    }
+  }
+  ```
+  - `novel_id` / `chapter` / `description` 取该 book 下 chapter=1 的记录
+  - `cover` 已由 OSS 源站域名替换为 CDN 域名
